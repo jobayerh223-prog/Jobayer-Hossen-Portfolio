@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react';
 import { X, CheckCircle2, ArrowUpRight } from 'lucide-react';
-import { PORTFOLIO_PROJECTS } from '../data/portfolioData.ts';
+import type { ProjectRecord } from '../types/cms.ts';
 
 interface CaseStudyModalProps {
-  project: typeof PORTFOLIO_PROJECTS[0] | null;
+  project: ProjectRecord | null;
   onClose: () => void;
   onOpenBooking: () => void;
 }

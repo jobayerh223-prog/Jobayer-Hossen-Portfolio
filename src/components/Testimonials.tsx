@@ -8,13 +8,14 @@ import {
 import { ChevronDown, Sparkles } from 'lucide-react';
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { TestimonialRecord } from '../types/cms.ts';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
 export interface Testimonial {
-  id: number;
+  id: string;
   author: string;
   role: string;
   company: string;
@@ -24,7 +25,7 @@ export interface Testimonial {
 
 const INITIAL_TESTIMONIALS: Testimonial[] = [
   {
-    id: 0,
+    id: 'test-1',
     author: 'Cristiano Ronaldo',
     role: 'Athlete & Entrepreneur',
     company: 'CR7 Brand',
@@ -34,7 +35,7 @@ const INITIAL_TESTIMONIALS: Testimonial[] = [
       'This product has completely transformed how we work. The interface is intuitive and the features are exactly what we needed.',
   },
   {
-    id: 1,
+    id: 'test-2',
     author: 'Jensen Huang',
     role: 'CEO & Founder',
     company: 'NVIDIA',
@@ -44,7 +45,7 @@ const INITIAL_TESTIMONIALS: Testimonial[] = [
       "I've tried many solutions, but this one stands out for its simplicity and power. Highly recommended!",
   },
   {
-    id: 2,
+    id: 'test-3',
     author: 'Antony Raphy',
     role: 'Staff Product Designer',
     company: 'Studio Craft',
@@ -54,7 +55,7 @@ const INITIAL_TESTIMONIALS: Testimonial[] = [
       'The team behind this is incredibly responsive and the product keeps getting better with each update.',
   },
   {
-    id: 3,
+    id: 'test-4',
     author: 'Leo Das',
     role: 'Managing Director',
     company: 'Das Capital',
@@ -67,7 +68,7 @@ const INITIAL_TESTIMONIALS: Testimonial[] = [
 
 const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
   {
-    id: 4,
+    id: 'test-5',
     author: 'Sarah Chen',
     role: 'VP of Product',
     company: 'Apex Systems',
@@ -77,7 +78,7 @@ const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
       'Switching to this platform cut our team onboarding time in half. New members are productive on day one.',
   },
   {
-    id: 5,
+    id: 'test-6',
     author: 'Marcus Williams',
     role: 'Principal Architect',
     company: 'HyperScale',
@@ -87,7 +88,7 @@ const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
       'The analytics engine alone is worth it. We finally have real-time visibility across our entire architecture.',
   },
   {
-    id: 6,
+    id: 'test-7',
     author: 'Priya Nair',
     role: 'Head of Design',
     company: 'Design Lab',
@@ -97,7 +98,7 @@ const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
       'Customer support is phenomenal. Every single question is resolved within minutes with exceptional care.',
   },
   {
-    id: 7,
+    id: 'test-8',
     author: 'Tom Eriksson',
     role: 'Founder & CEO',
     company: 'NorthTech',
@@ -107,7 +108,7 @@ const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
       'We evaluated dozens of tools before picking this one. Nothing else even comes close to its polish and speed.',
   },
   {
-    id: 8,
+    id: 'test-9',
     author: 'Aisha Okafor',
     role: 'Director of Operations',
     company: 'GlobalSync',
@@ -117,7 +118,7 @@ const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
       'The mobile workflows are seamless. I manage mission-critical deployments on the go without missing a beat.',
   },
   {
-    id: 9,
+    id: 'test-10',
     author: 'David Park',
     role: 'Group PM',
     company: 'Flowstate',
@@ -127,7 +128,7 @@ const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
       'Our entire engineering and design staff adopted it without friction. That has never happened with prior tooling.',
   },
   {
-    id: 10,
+    id: 'test-11',
     author: 'Lena Müller',
     role: 'Chief Technology Officer',
     company: 'Quantum Labs',
@@ -137,7 +138,7 @@ const ADDITIONAL_TESTIMONIALS: Testimonial[] = [
       'Automation features save us over 25 hours every single week. It paid for itself in less than a month.',
   },
   {
-    id: 11,
+    id: 'test-12',
     author: 'Ravi Shankar',
     role: 'Creative Director',
     company: 'Luminary',
@@ -159,7 +160,7 @@ const TestimonialSpanItem = memo(function TestimonialSpanItem({
   item: Testimonial;
   isHovered: boolean;
   hasHover: boolean;
-  onHover: (id: number) => void;
+  onHover: (id: string) => void;
 }) {
   const stateClass = !hasHover
     ? 'opacity-75 blur-0 text-[rgb(115,115,122)]'
@@ -172,6 +173,8 @@ const TestimonialSpanItem = memo(function TestimonialSpanItem({
     : isHovered
     ? 'grayscale-0 opacity-100 scale-110 shadow-none'
     : 'grayscale-[70%] blur-[1.2px] opacity-35 scale-95 shadow-none';
+
+  const initial = (item.author || 'C').slice(0, 1).toUpperCase();
 
   return (
     <span
@@ -187,14 +190,21 @@ const TestimonialSpanItem = memo(function TestimonialSpanItem({
           avatarClass
         )}
       >
-        <img
-          src={item.avatar}
-          alt={item.author}
-          width={44}
-          height={44}
-          loading="eager"
-          className="inline-block w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full object-cover align-middle border-0 outline-none shadow-none ring-0 scale-110"
-        />
+        {item.avatar ? (
+          <img
+            src={item.avatar}
+            alt={item.author}
+            width={44}
+            height={44}
+            loading="eager"
+            referrerPolicy="no-referrer"
+            className="inline-block w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full object-cover align-middle border-0 outline-none shadow-none ring-0 scale-110"
+          />
+        ) : (
+          <span className="inline-flex w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full bg-gradient-to-tr from-[#9929ea] to-[#ff5fcf] text-white font-sans not-italic text-sm font-bold items-center justify-center align-middle">
+            {initial}
+          </span>
+        )}
       </span>
       {item.quote}
       <span className="relative inline-block w-0 h-0 align-baseline" />{' '}
@@ -202,8 +212,17 @@ const TestimonialSpanItem = memo(function TestimonialSpanItem({
   );
 });
 
-export function FocusTestimonials() {
-  const [hoveredId, setHoveredId] = useState<number | null>(null);
+interface FocusTestimonialsProps {
+  testimonials?: TestimonialRecord[];
+}
+
+export function FocusTestimonials({ testimonials }: FocusTestimonialsProps = {}) {
+  const allItems: Testimonial[] =
+    testimonials && testimonials.length > 0 ? testimonials : ALL_ITEMS;
+  const primaryItems = allItems.slice(0, 4);
+  const extraItems = allItems.slice(4);
+
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -215,7 +234,7 @@ export function FocusTestimonials() {
   const smoothY = useSpring(rawMouseY, springConfig);
 
   const activeItem =
-    hoveredId !== null ? ALL_ITEMS.find((t) => t.id === hoveredId) : null;
+    hoveredId !== null ? allItems.find((t) => t.id === hoveredId) : null;
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -231,7 +250,7 @@ export function FocusTestimonials() {
     setHoveredId(null);
   }, []);
 
-  const handleHover = useCallback((id: number) => {
+  const handleHover = useCallback((id: string) => {
     setHoveredId(id);
   }, []);
 
@@ -241,7 +260,7 @@ export function FocusTestimonials() {
       if (
         !nextState &&
         hoveredId !== null &&
-        hoveredId >= INITIAL_TESTIMONIALS.length
+        extraItems.some((item) => item.id === hoveredId)
       ) {
         setHoveredId(null);
       }
@@ -298,13 +317,20 @@ export function FocusTestimonials() {
               className="pointer-events-none absolute left-0 top-0 z-50 flex items-center gap-2.5 rounded-full border border-white/20 bg-neutral-950/90 pl-2 pr-4 py-2 text-white shadow-2xl backdrop-blur-xl will-change-[transform,opacity]"
             >
               <div className="h-7 w-7 rounded-full overflow-hidden shrink-0">
-                <img
-                  src={activeItem.avatar}
-                  alt={activeItem.author}
-                  width={28}
-                  height={28}
-                  className="h-full w-full object-cover border-0 outline-none shadow-none ring-0 scale-110"
-                />
+                {activeItem.avatar ? (
+                  <img
+                    src={activeItem.avatar}
+                    alt={activeItem.author}
+                    width={28}
+                    height={28}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover border-0 outline-none shadow-none ring-0 scale-110"
+                  />
+                ) : (
+                  <span className="h-full w-full flex items-center justify-center bg-gradient-to-tr from-[#9929ea] to-[#ff5fcf] text-white text-xs font-bold">
+                    {(activeItem.author || 'C').slice(0, 1).toUpperCase()}
+                  </span>
+                )}
               </div>
               <div className="flex flex-col leading-tight">
                 <span className="text-xs sm:text-sm font-semibold tracking-tight text-white whitespace-nowrap">
@@ -322,7 +348,7 @@ export function FocusTestimonials() {
         </AnimatePresence>
 
         <div className="relative flex-1 text-2xl sm:text-3xl md:text-4xl lg:text-[38px] font-medium leading-[148%] tracking-[-0.025em] text-slate-900 font-serif italic">
-          {INITIAL_TESTIMONIALS.map((item) => (
+          {primaryItems.map((item) => (
             <TestimonialSpanItem
               key={item.id}
               item={item}
@@ -332,45 +358,49 @@ export function FocusTestimonials() {
             />
           ))}
 
-          <span
-            className={cn(
-              'transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
-              showMore ? 'inline opacity-100' : 'hidden opacity-0'
-            )}
-          >
-            {ADDITIONAL_TESTIMONIALS.map((item) => (
-              <TestimonialSpanItem
-                key={item.id}
-                item={item}
-                isHovered={hoveredId === item.id}
-                hasHover={hasHover}
-                onHover={handleHover}
-              />
-            ))}
-          </span>
-        </div>
-
-        <div className="mt-8 sm:mt-10 flex justify-center">
-          <button
-            type="button"
-            onClick={handleToggleShowMore}
-            className="group inline-flex items-center gap-1.5 text-sm tracking-tight text-slate-500 transition-colors hover:text-slate-900 active:scale-[0.98] focus-visible:outline-none focus-visible:underline cursor-pointer"
-          >
-            <span>
-              {showMore
-                ? 'Show less'
-                : `Read all testimonials (${ALL_ITEMS.length})`}
-            </span>
-
-            <motion.span
-              animate={{ rotate: showMore ? 180 : 0 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-              className="inline-flex"
+          {extraItems.length > 0 && (
+            <span
+              className={cn(
+                'transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
+                showMore ? 'inline opacity-100' : 'hidden opacity-0'
+              )}
             >
-              <ChevronDown className="h-3.5 w-3.5 text-current" />
-            </motion.span>
-          </button>
+              {extraItems.map((item) => (
+                <TestimonialSpanItem
+                  key={item.id}
+                  item={item}
+                  isHovered={hoveredId === item.id}
+                  hasHover={hasHover}
+                  onHover={handleHover}
+                />
+              ))}
+            </span>
+          )}
         </div>
+
+        {extraItems.length > 0 && (
+          <div className="mt-8 sm:mt-10 flex justify-center">
+            <button
+              type="button"
+              onClick={handleToggleShowMore}
+              className="group inline-flex items-center gap-1.5 text-sm tracking-tight text-slate-500 transition-colors hover:text-slate-900 active:scale-[0.98] focus-visible:outline-none focus-visible:underline cursor-pointer"
+            >
+              <span>
+                {showMore
+                  ? 'Show less'
+                  : `Read all testimonials (${allItems.length})`}
+              </span>
+
+              <motion.span
+                animate={{ rotate: showMore ? 180 : 0 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 22 }}
+                className="inline-flex"
+              >
+                <ChevronDown className="h-3.5 w-3.5 text-current" />
+              </motion.span>
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -8,6 +8,8 @@ export interface ServiceItem {
   tools: string[];
   timeline: string;
   idealFor: string;
+  mediaUrl?: string;
+  mediaType?: 'image' | 'video';
 }
 
 export interface ExperienceItem {
@@ -40,6 +42,8 @@ export interface BlogPostItem {
   image: string;
   snippet: string;
   content: string;
+  linkedinUrl?: string;
+  linkedinEmbedUrl?: string;
 }
 
 export const BRAND_INFO = {
@@ -59,7 +63,7 @@ export const BRAND_INFO = {
     averageRating: '4.9/5',
   },
   socials: {
-    linkedin: 'https://linkedin.com',
+    linkedin: 'https://www.linkedin.com/in/jobayerhossenmunna/',
     twitter: 'https://twitter.com',
     instagram: 'https://instagram.com',
     github: 'https://github.com',
@@ -83,6 +87,8 @@ export const SERVICES_DATA: ServiceItem[] = [
     tools: ['Notion', 'Buffer', 'Typefully', 'Canva Pro', 'Figma'],
     timeline: 'Ongoing Monthly Retainer (or 4-week Sprint)',
     idealFor: 'Founders and startups looking for consistent organic inbound without spending hours posting manually.',
+    mediaUrl: '/src/assets/images/portfolio_social_growth_1794063322459.jpg',
+    mediaType: 'image',
   },
   {
     id: 'ai-tools-automation',
@@ -100,6 +106,8 @@ export const SERVICES_DATA: ServiceItem[] = [
     tools: ['Make.com', 'Zapier', 'OpenAI API', 'Claude', 'Airtable', 'Descript'],
     timeline: '2–3 Week Custom Build + Training',
     idealFor: 'Busy creators and lean teams wanting agency-level output with solo-founder resources.',
+    mediaUrl: '/src/assets/images/portfolio_ai_automation_1794063324207.jpg',
+    mediaType: 'image',
   },
   {
     id: 'visual-design-creatives',
@@ -117,6 +125,8 @@ export const SERVICES_DATA: ServiceItem[] = [
     tools: ['Figma', 'Adobe Photoshop', 'Illustrator', 'Midjourney', 'After Effects'],
     timeline: '1–2 Weeks per asset sprint',
     idealFor: 'Brands with great ideas that need visually stunning assets to match their technical credibility.',
+    mediaUrl: '/src/assets/images/portfolio_brand_identity_1794063324689.jpg',
+    mediaType: 'image',
   },
   {
     id: 'short-form-repurposing',
@@ -134,6 +144,8 @@ export const SERVICES_DATA: ServiceItem[] = [
     tools: ['Premiere Pro', 'Descript', 'CapCut Pro', 'Make.com', 'Figma'],
     timeline: 'Weekly sprints / Recurring retainer',
     idealFor: 'Podcasters, founders, and creators with existing long-form media wanting 10x distribution reach.',
+    mediaUrl: '/src/assets/images/blog_content_strategy_1794063323736.jpg',
+    mediaType: 'image',
   },
 ];
 

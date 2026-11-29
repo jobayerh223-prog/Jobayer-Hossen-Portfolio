@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { motion } from 'motion/react';
 import { ArrowUpRight, Star, Quote, ChevronDown } from 'lucide-react';
 import { BRAND_INFO } from '../data/portfolioData.ts';
 import { Ripple } from './magicui/ripple.tsx';
@@ -13,7 +14,13 @@ interface HeroProps {
 
 export const Hero: React.FC<HeroProps> = ({ onOpenBooking, onExplorePortfolio }) => {
   const [orbPos, setOrbPos] = useState({ x: 50, y: 50 });
+  const [activeCta, setActiveCta] = useState<'portfolio' | 'hire'>('portfolio');
+  const [hoveredCta, setHoveredCta] = useState<'portfolio' | 'hire' | null>(null);
   const containerRef = useRef<HTMLElement>(null);
+
+  const highlightedCta = hoveredCta ?? activeCta;
+  const isPortfolioPrimary = highlightedCta === 'portfolio';
+  const isHirePrimary = highlightedCta === 'hire';
 
   useEffect(() => {
     let animId: number;
@@ -124,22 +131,64 @@ export const Hero: React.FC<HeroProps> = ({ onOpenBooking, onExplorePortfolio })
               />
 
               {/* Capsule Buttons positioned ON the image (overlaying the lower suit, resting right above the horizontal line) */}
-              <div className="absolute bottom-2.5 sm:bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center p-1 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_24px_rgba(0,0,0,0.15)] gap-2 whitespace-nowrap">
+              <div
+                onMouseLeave={() => setHoveredCta(null)}
+                className="absolute bottom-2.5 sm:bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center p-1 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_24px_rgba(0,0,0,0.15)] gap-2 whitespace-nowrap"
+              >
                 <button
                   type="button"
-                  onClick={onExplorePortfolio}
-                  className="flex items-center gap-1.5 px-5 sm:px-6 py-2 bg-gradient-to-r from-[#ff5fcf] to-[#9929ea] text-white text-xs sm:text-sm font-bold rounded-full shadow-[0_4px_16px_rgba(255,95,207,0.35)] hover:shadow-[0_8px_24px_rgba(255,95,207,0.55)] hover:scale-102 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5fcf]"
+                  data-primary={isPortfolioPrimary ? 'true' : 'false'}
+                  onMouseEnter={() => setHoveredCta('portfolio')}
+                  onFocus={() => setHoveredCta('portfolio')}
+                  onBlur={() => setHoveredCta(null)}
+                  onClick={() => {
+                    setActiveCta('portfolio');
+                    onExplorePortfolio();
+                  }}
+                  className={`relative overflow-hidden flex items-center gap-1.5 px-5 sm:px-6 py-2 text-xs sm:text-sm font-bold rounded-full transition-all duration-300 cursor-pointer hover:scale-102 focus-visible:outline-none focus-visible:ring-2 ${
+                    isPortfolioPrimary
+                      ? 'text-white shadow-[0_4px_16px_rgba(255,95,207,0.35)] hover:shadow-[0_8px_24px_rgba(255,95,207,0.55)] focus-visible:ring-[#ff5fcf]'
+                      : 'bg-slate-900 text-white hover:bg-slate-800 shadow-xs focus-visible:ring-slate-900'
+                  }`}
                 >
-                  <span>Portfolio</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  {isPortfolioPrimary && (
+                    <motion.span
+                      layoutId="hero-cta-primary-bg"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-r from-[#ff5fcf] to-[#9929ea]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">Portfolio</span>
+                  {isPortfolioPrimary && <ArrowUpRight className="relative z-10 w-3.5 h-3.5" />}
                 </button>
 
                 <button
                   type="button"
-                  onClick={onOpenBooking}
-                  className="flex items-center gap-1.5 px-5 sm:px-6 py-2 bg-slate-900 text-white hover:bg-slate-800 text-xs sm:text-sm font-bold rounded-full shadow-xs cursor-pointer hover:scale-102 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                  data-primary={isHirePrimary ? 'true' : 'false'}
+                  onMouseEnter={() => setHoveredCta('hire')}
+                  onFocus={() => setHoveredCta('hire')}
+                  onBlur={() => setHoveredCta(null)}
+                  onClick={() => {
+                    setActiveCta('hire');
+                    onOpenBooking();
+                  }}
+                  className={`relative overflow-hidden flex items-center gap-1.5 px-5 sm:px-6 py-2 text-xs sm:text-sm font-bold rounded-full transition-all duration-300 cursor-pointer hover:scale-102 focus-visible:outline-none focus-visible:ring-2 ${
+                    isHirePrimary
+                      ? 'text-white shadow-[0_4px_16px_rgba(255,95,207,0.35)] hover:shadow-[0_8px_24px_rgba(255,95,207,0.55)] focus-visible:ring-[#ff5fcf]'
+                      : 'bg-slate-900 text-white hover:bg-slate-800 shadow-xs focus-visible:ring-slate-900'
+                  }`}
                 >
-                  <span>Hire Me</span>
+                  {isHirePrimary && (
+                    <motion.span
+                      layoutId="hero-cta-primary-bg"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-r from-[#ff5fcf] to-[#9929ea]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">Hire Me</span>
+                  {isHirePrimary && <ArrowUpRight className="relative z-10 w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>

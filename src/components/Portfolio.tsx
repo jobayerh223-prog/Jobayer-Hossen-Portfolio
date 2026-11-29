@@ -10,9 +10,11 @@ import {
 } from 'lucide-react';
 import { PORTFOLIO_PROJECTS } from '../data/portfolioData.ts';
 import { filterProjects, type ProjectItem } from '../utils/portfolioLogic.ts';
+import type { ProjectRecord } from '../types/cms.ts';
 
 interface PortfolioProps {
-  onSelectProject: (project: typeof PORTFOLIO_PROJECTS[0]) => void;
+  projects?: ProjectRecord[];
+  onSelectProject: (project: ProjectRecord) => void;
   onOpenBooking: () => void;
 }
 
@@ -38,14 +40,22 @@ const PACK_POSE = [
   { rotate: 9, x: 18, y: 6, scale: 1.04 },
 ];
 
-export const Portfolio: React.FC<PortfolioProps> = ({ onSelectProject, onOpenBooking }) => {
+export const Portfolio: React.FC<PortfolioProps> = ({
+  projects,
+  onSelectProject,
+  onOpenBooking,
+}) => {
   // CRITICAL REQUIREMENT: Card view will stay by default!
   const [view, setView] = useState<ViewMode>('card');
   const [activeTag, setActiveTag] = useState('All');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  const tags = ['All', 'Social Media Strategy', 'AI Automation', 'Visual Design'];
-  const filtered = filterProjects(PORTFOLIO_PROJECTS as unknown as ProjectItem[], activeTag);
+  const items: ProjectRecord[] = projects ?? (PORTFOLIO_PROJECTS.map((p, idx) => ({ ...p, sortOrder: idx + 1 })));
+  const dynamicCategories = Array.from(
+    new Set(items.map((p) => p.category).filter(Boolean))
+  );
+  const tags = ['All', ...dynamicCategories];
+  const filtered = filterProjects(items as unknown as ProjectItem[], activeTag) as unknown as ProjectRecord[];
 
   return (
     <section id="portfolio" className="py-10 sm:py-14 bg-white relative">
@@ -183,7 +193,7 @@ export const Portfolio: React.FC<PortfolioProps> = ({ onSelectProject, onOpenBoo
                     layout
                     initial={false}
                     transition={snappySpring}
-                    onClick={() => onSelectProject(item as unknown as typeof PORTFOLIO_PROJECTS[0])}
+                    onClick={() => onSelectProject(item)}
                     onMouseEnter={() => setHoveredIndex(index)}
                     onMouseLeave={() => setHoveredIndex(null)}
                     className={`group cursor-pointer select-none ${

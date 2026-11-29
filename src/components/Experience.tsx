@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Sparkles, Calendar, MapPin } from 'lucide-react';
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { ExperienceRecord } from '../types/cms.ts';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -105,35 +106,44 @@ function GallerySlide({
   );
 }
 
-export function Experience() {
+interface ExperienceProps {
+  experiences?: ExperienceRecord[];
+}
+
+export function Experience({ experiences }: ExperienceProps = {}) {
+  const items: ExperienceData[] =
+    experiences && experiences.length > 0 ? experiences : EXPERIENCES;
+
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
+  const safeIndex = items.length > 0 ? activeIndex % items.length : 0;
+
   const handleNext = useCallback(() => {
-    setActiveIndex((prev) => (prev + 1) % EXPERIENCES.length);
-  }, []);
+    setActiveIndex((prev) => (prev + 1) % items.length);
+  }, [items.length]);
 
   const handlePrev = useCallback(() => {
-    setActiveIndex((prev) => (prev - 1 + EXPERIENCES.length) % EXPERIENCES.length);
-  }, []);
+    setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+  }, [items.length]);
 
   const handleTabClick = (index: number) => {
-    if (index === activeIndex) return;
+    if (index === safeIndex) return;
     setActiveIndex(index);
     setIsPaused(false);
   };
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || items.length <= 1) return;
 
     const interval = setInterval(() => {
       handleNext();
     }, AUTO_PLAY_DURATION);
 
     return () => clearInterval(interval);
-  }, [activeIndex, isPaused, handleNext]);
+  }, [safeIndex, isPaused, handleNext, items.length]);
 
-  const active = EXPERIENCES[activeIndex]!;
+  const active = items[safeIndex] ?? items[0];
 
   return (
     <section id="experience" className="w-full bg-white py-10 sm:py-14 border-t border-slate-100 select-none">
@@ -151,8 +161,8 @@ export function Experience() {
             </div>
 
             <div className="flex flex-col space-y-0 pl-4 sm:pl-6">
-              {EXPERIENCES.map((exp, index) => {
-                const isActive = activeIndex === index;
+              {items.map((exp, index) => {
+                const isActive = safeIndex === index;
                 return (
                   <button
                     key={exp.id}
@@ -184,7 +194,7 @@ export function Experience() {
                     </div>
 
                     <span className="text-[10px] md:text-xs font-mono font-bold mt-1 tabular-nums text-slate-400">
-                      /{exp.id}
+                      /{String(index + 1).padStart(2, '0')}
                     </span>
 
                     <div className="flex flex-col gap-1.5 flex-1 pr-2">

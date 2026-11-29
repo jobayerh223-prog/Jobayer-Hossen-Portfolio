@@ -13,8 +13,10 @@ import {
   Play,
 } from 'lucide-react';
 import { SERVICES_DATA, type ServiceItem } from '../data/portfolioData.ts';
+import type { ServiceRecord } from '../types/cms.ts';
 
 interface ServicesProps {
+  services?: ServiceRecord[];
   onSelectService: (service: ServiceItem) => void;
 }
 
@@ -41,13 +43,106 @@ const SERVICE_META = [
   },
 ];
 
-export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
+const DEFAULT_SERVICE_MEDIA = [
+  '/src/assets/images/portfolio_social_growth_1794063322459.jpg',
+  '/src/assets/images/portfolio_ai_automation_1794063324207.jpg',
+  '/src/assets/images/portfolio_brand_identity_1794063324689.jpg',
+  '/src/assets/images/blog_content_strategy_1794063323736.jpg',
+];
+
+function getVideoEmbedUrl(url: string): string | null {
+  const ytMatch = url.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+  );
+  if (ytMatch) {
+    return `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&mute=1&loop=1&playlist=${ytMatch[1]}&controls=0&rel=0`;
+  }
+  const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if (vimeoMatch) {
+    return `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1&muted=1&loop=1&background=1`;
+  }
+  return null;
+}
+
+function isDirectVideoUrl(url: string, mediaType?: 'image' | 'video'): boolean {
+  if (mediaType === 'video') return true;
+  return /\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(url);
+}
+
+const ServiceMediaCard: React.FC<{
+  mediaUrl: string;
+  mediaType?: 'image' | 'video';
+  title: string;
+  caption: string;
+  isTop: boolean;
+}> = ({ mediaUrl, mediaType, title, caption, isTop }) => {
+  const [hasError, setHasError] = useState(false);
+  const cleanUrl = mediaUrl.trim();
+  const embedUrl = cleanUrl ? getVideoEmbedUrl(cleanUrl) : null;
+  const isVideo = Boolean(cleanUrl && !embedUrl && isDirectVideoUrl(cleanUrl, mediaType));
+
+  useEffect(() => {
+    setHasError(false);
+  }, [cleanUrl, mediaType]);
+
+  return (
+    <div className="w-full h-full min-h-[150px] rounded-xl overflow-hidden bg-slate-100 border border-slate-200/80 shadow-xs relative">
+      {embedUrl ? (
+        <iframe
+          src={embedUrl}
+          title={title}
+          className="w-full h-full border-0"
+          allow="autoplay; fullscreen; picture-in-picture"
+          loading="lazy"
+        />
+      ) : isVideo && !hasError ? (
+        <video
+          src={cleanUrl}
+          autoPlay={isTop}
+          loop
+          muted
+          playsInline
+          onError={() => setHasError(true)}
+          className="w-full h-full object-cover block"
+        />
+      ) : cleanUrl && !hasError ? (
+        <img
+          src={cleanUrl}
+          alt={title}
+          referrerPolicy="no-referrer"
+          onError={() => setHasError(true)}
+          className="w-full h-full object-cover block transition-transform duration-500 hover:scale-[1.03]"
+        />
+      ) : (
+        <div className="w-full h-full bg-gradient-to-br from-slate-100 via-purple-50/60 to-pink-50/50 flex flex-col items-center justify-center p-4 text-center">
+          <Play className="w-6 h-6 text-[#9929ea] mb-1.5" />
+          <span className="text-xs font-semibold text-slate-700">{caption}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const Services: React.FC<ServicesProps> = ({ services, onSelectService }) => {
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [dragOffset, setDragOffset] = useState<number>(0);
   const lastHoverTriggerPosRef = useRef<{ x: number; y: number; at: number } | null>(null);
 
-  const totalCards = SERVICES_DATA.length;
+  const items: ServiceRecord[] =
+    services && services.length > 0
+      ? services
+      : SERVICES_DATA.map((s, idx) => ({
+          ...s,
+          caption: SERVICE_META[idx % SERVICE_META.length].caption,
+          highlighted: Boolean(s.highlighted),
+          mediaUrl: s.mediaUrl || DEFAULT_SERVICE_MEDIA[idx % DEFAULT_SERVICE_MEDIA.length],
+          mediaType: s.mediaType || 'image',
+          sortOrder: idx + 1,
+        }));
+
+  const totalCards = items.length;
+  const safeActiveIndex = totalCards > 0 ? activeIndex % totalCards : 0;
 
   const goTo = useCallback(
     (index: number) => {
@@ -152,12 +247,17 @@ export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
               lastHoverTriggerPosRef.current = null;
             }}
           >
-            {SERVICES_DATA.map((service, index) => {
-              const relativePosition = (index - activeIndex + totalCards) % totalCards;
+            {items.map((service, index) => {
+              const relativePosition = (index - safeActiveIndex + totalCards) % totalCards;
               const zIndex = totalCards - relativePosition;
               const meta = SERVICE_META[index % SERVICE_META.length];
               const IconComponent = meta.icon;
               const isTop = relativePosition === 0;
+              const clampedPos = Math.min(relativePosition, desktopOffsets.length - 1);
+              const resolvedMediaUrl =
+                service.mediaUrl && service.mediaUrl.trim().length > 0
+                  ? service.mediaUrl
+                  : DEFAULT_SERVICE_MEDIA[index % DEFAULT_SERVICE_MEDIA.length];
 
               return (
                 <motion.div
@@ -184,8 +284,8 @@ export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
                   layout="position"
                   initial={false}
                   animate={{
-                    y: -desktopOffsets[relativePosition],
-                    width: desktopWidths[relativePosition],
+                    y: -desktopOffsets[clampedPos],
+                    width: desktopWidths[clampedPos],
                     rotate: isTop ? dragOffset * 0.03 : 0,
                     opacity: 1,
                   }}
@@ -224,7 +324,7 @@ export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
                         <IconComponent className="w-4 h-4" />
                       </div>
                       <span className="font-bold text-xs sm:text-sm text-slate-900 tracking-tight truncate">
-                        {meta.caption}
+                        {service.caption || meta.caption}
                       </span>
                       {service.highlighted && (
                         <span className="hidden sm:inline-block text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-gradient-to-r from-[#ff5fcf] to-[#9929ea] text-white shadow-2xs">
@@ -235,7 +335,7 @@ export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
 
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-mono font-bold text-slate-400">
-                        0{index + 1}
+                        {String(index + 1).padStart(2, '0')}
                       </span>
                       {!isTop && (
                         <span className="text-[10px] text-[#9929ea] font-semibold hidden sm:inline-block">
@@ -276,162 +376,15 @@ export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
                       </div>
                     </div>
 
-                    {/* Right: Rich Interactive Visual Graphic */}
+                    {/* Right: Service Image or Video Card */}
                     <div className="w-full md:w-[300px] lg:w-[340px] shrink-0">
-                      {index === 0 && (
-                        /* Visual 1: Social Media Growth & Viral Retention Mockup */
-                        <div className="w-full h-full rounded-xl bg-slate-50/80 border border-slate-200/80 p-3.5 flex flex-col justify-between shadow-xs">
-                          <div className="flex items-center justify-between border-b border-slate-200/60 pb-2">
-                            <div className="flex items-center gap-2">
-                              <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#ff5fcf] to-[#9929ea] flex items-center justify-center text-[10px] font-black text-white">
-                                J
-                              </div>
-                              <span className="text-[11px] font-bold text-slate-900">@jobayer.ai</span>
-                            </div>
-                            <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-100/80 border border-emerald-300/80 px-2 py-0.5 rounded-full">
-                              +340% REACH
-                            </span>
-                          </div>
-
-                          <div className="bg-white rounded-lg p-2.5 my-1.5 border border-slate-200 shadow-2xs">
-                            <span className="text-[11px] font-black text-slate-900 uppercase tracking-wider block">
-                              Stop The Scroll Framework
-                            </span>
-                            <span className="text-[10px] text-slate-500 block mt-0.5 font-medium">
-                              Carousel Retention Rate: 84.6%
-                            </span>
-                            <div className="mt-2 flex gap-1.5">
-                              <div className="h-1.5 flex-1 rounded-full bg-[#ff5fcf]" />
-                              <div className="h-1.5 flex-1 rounded-full bg-[#9929ea]" />
-                              <div className="h-1.5 flex-1 rounded-full bg-slate-200" />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                            <span>LinkedIn · X · Instagram</span>
-                            <span className="text-slate-900 font-bold">15M+ Impressions</span>
-                          </div>
-                        </div>
-                      )}
-
-                      {index === 1 && (
-                        /* Visual 2: AI Pipeline & Automation Architecture */
-                        <div className="w-full h-full rounded-xl bg-gradient-to-br from-purple-50/60 to-pink-50/40 border border-purple-200/70 p-3.5 flex flex-col justify-between shadow-xs">
-                          <div className="flex items-center justify-between border-b border-purple-200/60 pb-2">
-                            <span className="text-[10px] font-mono font-bold text-[#9929ea] tracking-wider uppercase">
-                              MAKE.COM + GPT ENGINE
-                            </span>
-                            <span className="text-[9px] font-bold text-[#9929ea] bg-white border border-[#9929ea]/30 px-2 py-0.5 rounded-full shadow-2xs">
-                              24/7 Automated
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between py-1.5 relative">
-                            <div className="bg-white border border-slate-200 rounded-lg p-2 text-center min-w-[60px] shadow-2xs">
-                              <span className="text-[10px] font-bold block text-slate-900">Audio</span>
-                              <span className="text-[8px] text-slate-500 font-medium">Raw Idea</span>
-                            </div>
-                            <span className="text-[#9929ea] font-bold text-xs">→</span>
-                            <div className="bg-gradient-to-r from-[#ff5fcf] to-[#9929ea] rounded-lg p-2 text-center min-w-[72px] shadow-md shadow-[#ff5fcf]/20 text-white">
-                              <span className="text-[10px] font-black block">LLM Hook</span>
-                              <span className="text-[8px] text-white/90">3 Variations</span>
-                            </div>
-                            <span className="text-[#9929ea] font-bold text-xs">→</span>
-                            <div className="bg-white border border-slate-200 rounded-lg p-2 text-center min-w-[60px] shadow-2xs">
-                              <span className="text-[10px] font-bold block text-slate-900">Publish</span>
-                              <span className="text-[8px] text-slate-500 font-medium">Auto-Queue</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[10px] text-slate-600 font-medium">
-                            <span>1 Idea → 15 Formats</span>
-                            <span className="text-[#9929ea] font-bold">Zero Friction</span>
-                          </div>
-                        </div>
-                      )}
-
-                      {index === 2 && (
-                        /* Visual 3: Figma Design Kit & Brand Tokens */
-                        <div className="w-full h-full rounded-xl bg-slate-50/80 border border-slate-200/80 p-3.5 flex flex-col justify-between shadow-xs">
-                          <div className="flex items-center justify-between border-b border-slate-200/60 pb-2">
-                            <span className="text-[10px] font-mono font-bold text-slate-900 tracking-wider">
-                              FIGMA BRAND SYSTEM
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#ff5fcf]" />
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#9929ea]" />
-                              <span className="w-2.5 h-2.5 rounded-full bg-slate-900" />
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5 my-1">
-                            <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
-                              <span className="text-[10px] font-bold text-slate-900 font-sans">
-                                H1: Archivo Narrow Bold
-                              </span>
-                              <span className="text-[9px] font-mono text-[#ff5fcf] font-bold">64px</span>
-                            </div>
-                            <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
-                              <span className="text-[10px] font-serif italic text-slate-900">
-                                Accent: Instrument Serif
-                              </span>
-                              <span className="text-[9px] font-mono text-[#9929ea] font-bold">Italic</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                            <span>85+ Modular Layouts</span>
-                            <span className="text-slate-900 font-bold">Bespoke Assets</span>
-                          </div>
-                        </div>
-                      )}
-
-                      {index === 3 && (
-                        /* Visual 4: Short-Form Viral Video Timeline */
-                        <div className="w-full h-full rounded-xl bg-slate-50/80 border border-slate-200/80 p-3.5 flex flex-col justify-between shadow-xs">
-                          <div className="flex items-center justify-between border-b border-slate-200/60 pb-2">
-                            <div className="flex items-center gap-1.5">
-                              <Play className="w-3.5 h-3.5 text-[#ff5fcf] fill-[#ff5fcf]" />
-                              <span className="text-[10px] font-mono font-bold text-slate-900">
-                                VIRAL CUT TIMELINE
-                              </span>
-                            </div>
-                            <span className="text-[9px] font-mono font-bold text-[#9929ea] bg-[#9929ea]/10 border border-[#9929ea]/20 px-1.5 py-0.5 rounded">
-                              9:16 Vertical
-                            </span>
-                          </div>
-
-                          {/* Timeline Track Graphic */}
-                          <div className="space-y-1.5 my-1 bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
-                            <div className="flex items-center gap-1">
-                              <span className="text-[8px] font-mono text-slate-500 font-medium w-8">Subtitles:</span>
-                              <div className="flex-1 flex gap-1">
-                                <span className="h-2 flex-1 rounded bg-[#ff5fcf]" />
-                                <span className="h-2 flex-1 rounded bg-[#9929ea]" />
-                                <span className="h-2 flex-1 rounded bg-slate-200" />
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <span className="text-[8px] font-mono text-slate-500 font-medium w-8">Audio:</span>
-                              <div className="flex-1 flex gap-0.5 items-end h-3">
-                                <span className="w-1 h-1.5 bg-[#9929ea] rounded" />
-                                <span className="w-1 h-3 bg-[#ff5fcf] rounded" />
-                                <span className="w-1 h-2 bg-[#ff5fcf] rounded" />
-                                <span className="w-1 h-3.5 bg-slate-800 rounded" />
-                                <span className="w-1 h-2 bg-[#9929ea] rounded" />
-                                <span className="w-1 h-3 bg-[#ff5fcf] rounded" />
-                                <span className="w-1 h-1.5 bg-[#9929ea] rounded" />
-                                <span className="w-1 h-2.5 bg-[#ff5fcf] rounded" />
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                            <span>Reels · Shorts · TikTok</span>
-                            <span className="text-emerald-700 font-bold">92% Retention</span>
-                          </div>
-                        </div>
-                      )}
+                      <ServiceMediaCard
+                        mediaUrl={resolvedMediaUrl}
+                        mediaType={service.mediaType}
+                        title={service.title}
+                        caption={service.caption || meta.caption}
+                        isTop={isTop}
+                      />
                     </div>
                   </div>
                 </motion.div>
@@ -443,7 +396,7 @@ export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
           <div className="mt-8 flex items-center justify-between w-full max-w-xl px-2">
             {/* Step Indicators */}
             <div className="flex items-center gap-2">
-              {SERVICES_DATA.map((service, i) => (
+              {items.map((service, i) => (
                 <button
                   key={service.id}
                   type="button"
@@ -453,7 +406,7 @@ export const Services: React.FC<ServicesProps> = ({ onSelectService }) => {
                 >
                   <div
                     className={`h-2 rounded-full transition-all duration-300 ${
-                      i === activeIndex
+                      i === safeActiveIndex
                         ? 'w-8 bg-gradient-to-r from-[#ff5fcf] to-[#9929ea] shadow-[0_0_12px_rgba(255,95,207,0.4)]'
                         : 'w-2 bg-slate-300 hover:bg-slate-400'
                     }`}

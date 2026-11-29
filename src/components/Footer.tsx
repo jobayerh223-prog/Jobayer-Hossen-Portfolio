@@ -5,9 +5,10 @@ import { BookCallButton } from './BookCallButton.tsx';
 
 interface FooterProps {
   onOpenBooking: () => void;
+  onOpenAdmin?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onOpenBooking }) => {
+export const Footer: React.FC<FooterProps> = ({ onOpenBooking, onOpenAdmin }) => {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
 
@@ -172,6 +173,18 @@ export const Footer: React.FC<FooterProps> = ({ onOpenBooking }) => {
               <a href="#privacy" className="hover:text-slate-200 transition-colors">
                 Privacy Policy
               </a>
+              {onOpenAdmin && (
+                <>
+                  <span aria-hidden="true">|</span>
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    Manage Content
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
