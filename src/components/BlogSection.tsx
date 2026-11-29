@@ -11,6 +11,9 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_FACEBOOK_PAGE_URL,
+  buildSociableKitIframeUrl,
+  fetchFacebookFeed,
+  resolveSociableKitWidgetId,
   type FacebookFeedResponse,
   type FacebookPostItem,
 } from '../../lib/facebookFeed.ts';
@@ -66,8 +69,17 @@ const StackCard: React.FC<StackCardProps> = ({
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [pillHovered, setPillHovered] = useState(false);
+  const [coverSrc, setCoverSrc] = useState<string | null>(post.image);
+  const [avatarSrc, setAvatarSrc] = useState<string>(
+    post.authorAvatar || '/assets/aistudio/image_5c88b4ea.png'
+  );
   const pillLabelRef = useRef<HTMLSpanElement>(null);
   const [pillWidth, setPillWidth] = useState(124);
+
+  useEffect(() => {
+    setCoverSrc(post.image);
+    setAvatarSrc(post.authorAvatar || '/assets/aistudio/image_5c88b4ea.png');
+  }, [post.id, post.image, post.authorAvatar]);
 
   const isCardActive = isHovered || (isMobile && isActive);
   const isPillActive = isCardActive || pillHovered;
@@ -189,11 +201,18 @@ const StackCard: React.FC<StackCardProps> = ({
       {/* Post Media Cover — 70% of card height */}
       <div className="h-[72%] w-full shrink-0 pt-2.5 px-2.5 sm:pt-3 sm:px-3">
         <div className="relative h-full w-full overflow-hidden rounded-3xl bg-slate-900/10">
-          {post.image ? (
+          {coverSrc ? (
             <img
-              src={post.image}
+              src={coverSrc}
               alt={post.title}
               loading="lazy"
+              onError={() => {
+                if (post.fallbackImage && coverSrc !== post.fallbackImage) {
+                  setCoverSrc(post.fallbackImage);
+                } else {
+                  setCoverSrc(null);
+                }
+              }}
               className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
               referrerPolicy="no-referrer"
             />
@@ -258,9 +277,10 @@ const StackCard: React.FC<StackCardProps> = ({
         >
           <div className="flex items-center gap-1.5 min-w-0">
             <img
-              src={post.authorAvatar || '/assets/aistudio/image_5c88b4ea.png'}
+              src={avatarSrc}
               alt={post.authorName || 'Jobayer Hossen'}
               referrerPolicy="no-referrer"
+              onError={() => setAvatarSrc('/assets/aistudio/image_5c88b4ea.png')}
               className="w-4.5 h-4.5 rounded-full object-cover object-top shrink-0"
             />
             <span className="font-semibold text-[11px] truncate">
@@ -408,7 +428,7 @@ const StandbyDeck: React.FC<StandbyDeckProps> = ({
                   <p className="text-xs leading-relaxed text-slate-300/85 line-clamp-3">
                     {loading
                       ? 'Checking @jobayerhossenmunna for new updates...'
-                      : 'Add FACEBOOK_ACCESS_TOKEN or FACEBOOK_RSS_URL in Netlify env vars to auto-populate your newest posts here.'}
+                      : 'Unable to load Facebook posts right now. Click Sync Latest or open the page directly.'}
                   </p>
                 </div>
 
@@ -518,26 +538,27 @@ export const BlogSection: React.FC<BlogSectionProps> = ({ onSelectPost }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const gridSectionRef = useRef<HTMLDivElement>(null);
 
-  const loadFeed = useCallback(async (forceRefresh = false) => {
-    if (forceRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    try {
-      const url = forceRefresh ? '/api/facebook/posts?refresh=1' : '/api/facebook/posts';
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
-      if (res.ok) {
-        const payload = (await res.json()) as FacebookFeedResponse;
-        setFeed(payload);
+  const widgetId = resolveSociableKitWidgetId(import.meta.env.VITE_SOCIABLEKIT_WIDGET_ID);
+
+  const loadFeed = useCallback(
+    async (forceRefresh = false) => {
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
       }
-    } catch {
-      // Keep current state cleanly without throwing
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      try {
+        const payload = await fetchFacebookFeed(forceRefresh, widgetId);
+        setFeed(payload);
+      } catch {
+        // Keep current state cleanly without throwing
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [widgetId]
+  );
 
   useEffect(() => {
     void loadFeed(false);
@@ -656,7 +677,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({ onSelectPost }) => {
                   />
                 ))}
               </div>
-            ) : (
+            ) : loading ? (
               <StandbyDeck
                 pageUrl={feed.pageUrl}
                 loading={loading}
@@ -664,6 +685,15 @@ export const BlogSection: React.FC<BlogSectionProps> = ({ onSelectPost }) => {
                 isMobile={isMobile}
                 onExpand={() => setIsExpanded(true)}
               />
+            ) : (
+              <div className="w-full max-w-5xl h-[29rem] sm:h-[32rem] rounded-4xl border border-slate-200/90 bg-white shadow-[0_14px_38px_rgba(0,0,0,0.08)] overflow-hidden">
+                <iframe
+                  src={buildSociableKitIframeUrl(widgetId)}
+                  title="Latest Facebook Posts from Jobayer Hossen"
+                  loading="lazy"
+                  className="w-full h-full border-0 bg-white"
+                />
+              </div>
             )}
           </div>
 

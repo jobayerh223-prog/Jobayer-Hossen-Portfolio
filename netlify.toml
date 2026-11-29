@@ -2,13 +2,9 @@
   command = "npm run build"
   publish = "dist"
 
-[functions]
-  directory = "netlify/functions"
-  node_bundler = "esbuild"
-
 [[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/api/:splat"
+  from = "/facebook-feed/*"
+  to = "https://data.accentapi.com/feed/:splat"
   status = 200
   force = true
 

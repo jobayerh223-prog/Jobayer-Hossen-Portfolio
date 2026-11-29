@@ -1,5 +1,4 @@
 export const DEFAULT_FACEBOOK_PAGE_URL = 'https://www.facebook.com/jobayerhossenmunna';
-export const DEFAULT_FACEBOOK_PAGE_ID = 'jobayerhossenmunna';
 export const DEFAULT_SOCIABLEKIT_WIDGET_ID = '25732658';
 
 export interface FacebookPostItem {
@@ -11,6 +10,7 @@ export interface FacebookPostItem {
   permalinkUrl: string;
   embedUrl: string;
   image: string | null;
+  fallbackImage: string | null;
   images: string[];
   videoUrl: string | null;
   authorName: string;
@@ -19,7 +19,7 @@ export interface FacebookPostItem {
 }
 
 export interface FacebookFeedResponse {
-  mode: 'sociablekit' | 'graph_api' | 'rss_feed' | 'unconfigured';
+  mode: 'sociablekit' | 'unconfigured';
   pageUrl: string;
   posts: FacebookPostItem[];
   syncedAt: string;
@@ -27,14 +27,23 @@ export interface FacebookFeedResponse {
 }
 
 export function extractSociableKitWidgetId(input: string): string {
-  const trimmed = input.trim();
-  if (!trimmed) return '';
-  const iframeMatch = trimmed.match(/\/iframe\/(\d+)/i);
+  const cleaned = input.trim().replace(/^['"]+|['"]+$/g, '').trim();
+  if (!cleaned) return '';
+  const iframeMatch = cleaned.match(/\/iframe\/(\d+)/i);
   if (iframeMatch?.[1]) return iframeMatch[1];
-  const feedMatch = trimmed.match(/\/feed\/(\d+)\.json/i);
+  const feedMatch = cleaned.match(/\/feed\/(\d+)\.json/i);
   if (feedMatch?.[1]) return feedMatch[1];
-  const numericMatch = trimmed.match(/^(\d+)$/);
+  const numericMatch = cleaned.match(/^(\d+)$/);
   return numericMatch?.[1] ?? '';
+}
+
+export function resolveSociableKitWidgetId(input?: string | null): string {
+  return extractSociableKitWidgetId(input ?? '') || DEFAULT_SOCIABLEKIT_WIDGET_ID;
+}
+
+export function buildSociableKitIframeUrl(widgetId: string = DEFAULT_SOCIABLEKIT_WIDGET_ID): string {
+  const resolved = resolveSociableKitWidgetId(widgetId);
+  return `https://widgets.sociablekit.com/facebook-page-posts/iframe/${encodeURIComponent(resolved)}`;
 }
 
 export function buildFacebookPostEmbedUrl(permalinkUrl: string, width = 500): string {
@@ -56,32 +65,9 @@ export function formatFacebookDate(isoOrDate: string): string {
   });
 }
 
-function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
-}
-
-function stripHtmlTags(input: string): string {
-  return decodeHtmlEntities(input)
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-}
-
 function extractPostTitle(message: string, fallback: string): string {
   const source = (message || fallback || 'Facebook Update').trim();
   const firstLine = source.split(/\r?\n/)[0]?.trim() || source;
-  // Prefer the first crisp sentence if the opening line is a long paragraph
   const sentenceMatch = firstLine.match(/^(.{18,95}?[.!?])(?:\s|$)/);
   const candidate = sentenceMatch ? sentenceMatch[1].trim() : firstLine;
   return candidate.length > 92 ? `${candidate.slice(0, 89).trim()}...` : candidate;
@@ -90,8 +76,6 @@ function extractPostTitle(message: string, fallback: string): string {
 interface RawSociableKitPost {
   id?: string | number;
   post_id?: string | number;
-  type?: string;
-  status_type?: string;
   message?: string;
   description?: string;
   story?: string;
@@ -173,6 +157,14 @@ export function parseSociableKitFeed(
           : singleImageCandidates;
 
       const image = images[0] || singleImageCandidates[0] || null;
+      const fallbackCandidates = [
+        ...fbImages,
+        ...attachmentImages,
+        ...singleImageCandidates,
+        ...cachedImages,
+      ].filter((url) => url !== image);
+      const fallbackImage = fallbackCandidates[0] || null;
+
       const videoUrl =
         typeof item.video_url === 'string' &&
         (item.video_url.startsWith('http://') || item.video_url.startsWith('https://'))
@@ -203,6 +195,7 @@ export function parseSociableKitFeed(
         permalinkUrl,
         embedUrl: buildFacebookPostEmbedUrl(permalinkUrl, 500),
         image,
+        fallbackImage,
         images,
         videoUrl,
         authorName: String(item.profile_name || item.page_name || item.name || bioName).trim(),
@@ -216,330 +209,158 @@ export function parseSociableKitFeed(
     .filter((post): post is FacebookPostItem => post !== null);
 }
 
-function extractXmlTag(block: string, tagName: string): string {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = block.match(new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, 'i'));
-  return match ? match[1].trim() : '';
-}
+let cachedFeed: { widgetId: string; expiresAt: number; payload: FacebookFeedResponse } | null = null;
+const CACHE_TTL_MS = 60_000;
+const STORAGE_KEY_PREFIX = 'sk_facebook_feed_v1_';
 
-function extractXmlAttr(block: string, tagName: string, attrName: string): string | null {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const tagRegex = new RegExp(`<${escaped}\\s+([^>]+)>`, 'gi');
-  let match: RegExpExecArray | null;
-  while ((match = tagRegex.exec(block)) !== null) {
-    const attrs = match[1];
-    const attrMatch = attrs.match(new RegExp(`${attrName}=["']([^"']+)["']`, 'i'));
-    if (attrMatch?.[1]) {
-      return decodeHtmlEntities(attrMatch[1].trim());
+function readStoredFeed(widgetId: string): FacebookFeedResponse | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(`${STORAGE_KEY_PREFIX}${widgetId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as FacebookFeedResponse;
+    if (parsed && Array.isArray(parsed.posts) && parsed.posts.length > 0) {
+      return parsed;
     }
+  } catch {
+    // Ignore storage errors (private browsing / quota)
   }
   return null;
 }
 
-function extractImageFromHtml(html: string): string | null {
-  const decoded = decodeHtmlEntities(html);
-  const match = decoded.match(/<img[^>]+src=["']([^"']+)["']/i);
-  return match?.[1] ? match[1].trim() : null;
+function writeStoredFeed(widgetId: string, payload: FacebookFeedResponse): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(`${STORAGE_KEY_PREFIX}${widgetId}`, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
-interface JsonFeedItem {
-  id?: string;
-  url?: string;
-  title?: string;
-  content_text?: string;
-  content_html?: string;
-  summary?: string;
-  image?: string;
-  banner_image?: string;
-  date_published?: string;
-  attachments?: Array<{ url?: string; mime_type?: string }>;
+export function buildFeedCandidateUrls(
+  widgetId: string,
+  forceRefresh: boolean,
+  includeSameOriginProxy: boolean
+): string[] {
+  const encodedId = encodeURIComponent(widgetId);
+  const cacheBust = forceRefresh ? `?t=${Date.now()}` : '';
+  const urls: string[] = [];
+  if (includeSameOriginProxy) {
+    urls.push(`/facebook-feed/${encodedId}.json${cacheBust}`);
+  }
+  urls.push(`https://data.accentapi.com/feed/${encodedId}.json${cacheBust}`);
+  return urls;
 }
 
-export function parseFacebookRssFeed(
-  rawBody: string,
-  fallbackPageUrl: string = DEFAULT_FACEBOOK_PAGE_URL
-): FacebookPostItem[] {
-  const trimmed = rawBody.trim();
-  if (!trimmed) return [];
+async function tryFetchSociableKitUrl(
+  url: string,
+  forceRefresh: boolean,
+  fetchImpl: typeof fetch
+): Promise<{ payload: FacebookFeedResponse } | { error: string }> {
+  try {
+    const init: RequestInit = url.startsWith('http')
+      ? {
+          method: 'GET',
+          mode: 'cors',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          cache: forceRefresh ? 'no-store' : 'default',
+        }
+      : {
+          method: 'GET',
+          cache: forceRefresh ? 'no-store' : 'default',
+        };
 
-  // 1. JSON Feed support (e.g. RSS.app JSON feed)
-  if (trimmed.startsWith('{')) {
-    try {
-      const json = JSON.parse(trimmed) as { items?: JsonFeedItem[] };
-      const items = Array.isArray(json.items) ? json.items : [];
-      return items
-        .filter((item) => Boolean(item.url || item.id))
-        .slice(0, 12)
-        .map((item, idx) => {
-          const permalinkUrl = String(item.url || fallbackPageUrl);
-          const rawText =
-            item.content_text ||
-            item.summary ||
-            (item.content_html ? stripHtmlTags(item.content_html) : '') ||
-            item.title ||
-            '';
-          const message = rawText.trim() || 'View the latest post directly on Facebook.';
-          const title = extractPostTitle(item.title ? stripHtmlTags(item.title) : message, message);
-          const createdTime = String(item.date_published || new Date().toISOString());
-          const attachmentImage = item.attachments?.find((a) =>
-            a.mime_type?.startsWith('image/')
-          )?.url;
-          const image =
-            item.image ||
-            item.banner_image ||
-            attachmentImage ||
-            (item.content_html ? extractImageFromHtml(item.content_html) : null) ||
-            null;
-
-          return {
-            id: String(item.id || `rss-json-${idx}-${permalinkUrl}`),
-            title,
-            message,
-            createdTime,
-            formattedDate: formatFacebookDate(createdTime),
-            permalinkUrl,
-            embedUrl: buildFacebookPostEmbedUrl(permalinkUrl, 500),
-            image,
-            images: image ? [image] : [],
-            videoUrl: null,
-            authorName: 'Jobayer Hossen',
-            authorAvatar: null,
-            mediaType: image ? 'photo' : 'status',
-          };
-        });
-    } catch {
-      return [];
+    const response = await fetchImpl(url, init);
+    if (!response.ok) {
+      return { error: `Feed endpoint returned status ${response.status}` };
     }
-  }
 
-  // 2. RSS 2.0 (<item>) or Atom (<entry>) XML support
-  const isAtom = !/<item[\s>]/i.test(trimmed) && /<entry[\s>]/i.test(trimmed);
-  const blockRegex = isAtom ? /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi : /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
-  const posts: FacebookPostItem[] = [];
-  let match: RegExpExecArray | null;
+    const text = await response.text();
+    const trimmed = text.trim();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+      return { error: 'Feed endpoint returned non-JSON content' };
+    }
 
-  while ((match = blockRegex.exec(trimmed)) !== null && posts.length < 12) {
-    const block = match[1];
-    const rawTitle = extractXmlTag(block, 'title');
-    const rawDesc =
-      extractXmlTag(block, 'content:encoded') ||
-      extractXmlTag(block, 'description') ||
-      extractXmlTag(block, 'content') ||
-      extractXmlTag(block, 'summary');
-    const rawLink = isAtom
-      ? extractXmlAttr(block, 'link', 'href') || extractXmlTag(block, 'link')
-      : extractXmlTag(block, 'link');
-    const rawGuid = extractXmlTag(block, 'guid') || extractXmlTag(block, 'id');
-    const rawDate =
-      extractXmlTag(block, 'pubDate') ||
-      extractXmlTag(block, 'published') ||
-      extractXmlTag(block, 'updated') ||
-      extractXmlTag(block, 'dc:date');
+    const rawJson = JSON.parse(trimmed) as RawSociableKitPayload;
+    if (!rawJson || typeof rawJson !== 'object' || !Array.isArray(rawJson.posts)) {
+      return { error: 'Feed response missing posts array' };
+    }
 
-    const permalinkUrl = decodeHtmlEntities(rawLink || rawGuid || fallbackPageUrl).trim();
-    if (!permalinkUrl) continue;
+    const resolvedPageUrl = rawJson.bio?.link?.trim() || DEFAULT_FACEBOOK_PAGE_URL;
+    const posts = parseSociableKitFeed(rawJson, resolvedPageUrl);
+    if (posts.length === 0) {
+      return { error: 'Feed returned zero posts' };
+    }
 
-    const cleanDesc = stripHtmlTags(rawDesc);
-    const cleanTitle = stripHtmlTags(rawTitle);
-    const message = cleanDesc || cleanTitle || 'View the latest post directly on Facebook.';
-    const title = extractPostTitle(cleanTitle || message, message);
-    const createdTime = rawDate ? new Date(rawDate).toISOString() : new Date().toISOString();
-    const image =
-      extractXmlAttr(block, 'media:content', 'url') ||
-      extractXmlAttr(block, 'media:thumbnail', 'url') ||
-      extractXmlAttr(block, 'enclosure', 'url') ||
-      extractImageFromHtml(rawDesc) ||
-      null;
-
-    posts.push({
-      id: decodeHtmlEntities(rawGuid || permalinkUrl),
-      title,
-      message,
-      createdTime,
-      formattedDate: formatFacebookDate(rawDate || createdTime),
-      permalinkUrl,
-      embedUrl: buildFacebookPostEmbedUrl(permalinkUrl, 500),
-      image,
-      images: image ? [image] : [],
-      videoUrl: null,
-      authorName: 'Jobayer Hossen',
-      authorAvatar: null,
-      mediaType: image ? 'photo' : 'status',
-    });
-  }
-
-  return posts;
-}
-
-interface RawGraphAttachment {
-  media_type?: string;
-  title?: string;
-  url?: string;
-  media?: {
-    image?: {
-      src?: string;
+    return {
+      payload: {
+        mode: 'sociablekit',
+        pageUrl: resolvedPageUrl,
+        posts,
+        syncedAt: new Date().toISOString(),
+      },
     };
-  };
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : 'Unable to reach SociableKIT feed',
+    };
+  }
 }
 
-interface RawGraphPost {
-  id?: string;
-  message?: string;
-  story?: string;
-  created_time?: string;
-  permalink_url?: string;
-  full_picture?: string;
-  attachments?: {
-    data?: RawGraphAttachment[];
-  };
-}
+export async function fetchFacebookFeed(
+  forceRefresh = false,
+  widgetConfig: string = DEFAULT_SOCIABLEKIT_WIDGET_ID,
+  fetchImpl: typeof fetch = fetch
+): Promise<FacebookFeedResponse> {
+  const widgetId = extractSociableKitWidgetId(widgetConfig);
 
-let cachedFeed: { expiresAt: number; payload: FacebookFeedResponse } | null = null;
-const CACHE_TTL_MS = 60_000;
+  if (!widgetId) {
+    return {
+      mode: 'unconfigured',
+      pageUrl: DEFAULT_FACEBOOK_PAGE_URL,
+      posts: [],
+      syncedAt: new Date().toISOString(),
+    };
+  }
 
-export async function fetchFacebookFeed(forceRefresh = false): Promise<FacebookFeedResponse> {
-  const pageUrl =
-    process.env.FACEBOOK_PAGE_URL?.trim() || DEFAULT_FACEBOOK_PAGE_URL;
-  const pageId =
-    process.env.FACEBOOK_PAGE_ID?.trim() || DEFAULT_FACEBOOK_PAGE_ID;
-  const accessToken = process.env.FACEBOOK_ACCESS_TOKEN?.trim() || '';
-  const rssUrl = process.env.FACEBOOK_RSS_URL?.trim() || '';
-  const rawWidgetConfig =
-    process.env.SOCIABLEKIT_WIDGET_ID !== undefined
-      ? process.env.SOCIABLEKIT_WIDGET_ID.trim()
-      : DEFAULT_SOCIABLEKIT_WIDGET_ID;
-  const widgetId = extractSociableKitWidgetId(rawWidgetConfig);
-
-  if (!forceRefresh && cachedFeed && Date.now() < cachedFeed.expiresAt) {
+  if (
+    !forceRefresh &&
+    cachedFeed &&
+    cachedFeed.widgetId === widgetId &&
+    Date.now() < cachedFeed.expiresAt
+  ) {
     return cachedFeed.payload;
   }
 
-  // Option A: Official Meta Graph API v22.0 (if user supplies FACEBOOK_ACCESS_TOKEN)
-  if (accessToken) {
-    const graphUrl = new URL(
-      `https://graph.facebook.com/v22.0/${encodeURIComponent(pageId)}/posts`
-    );
-    graphUrl.searchParams.set(
-      'fields',
-      'id,message,story,created_time,permalink_url,full_picture,attachments{media_type,title,url,media}'
-    );
-    graphUrl.searchParams.set('limit', '12');
-    graphUrl.searchParams.set('access_token', accessToken);
+  const isBrowser = typeof window !== 'undefined' && typeof window.location !== 'undefined';
+  const candidateUrls = buildFeedCandidateUrls(widgetId, forceRefresh, isBrowser);
+  let lastError = 'Unable to reach SociableKIT feed';
 
-    try {
-      const response = await fetch(graphUrl.toString(), {
-        headers: { Accept: 'application/json' },
-      });
-
-      if (response.ok) {
-        const json = (await response.json()) as { data?: RawGraphPost[] };
-        const rawPosts = Array.isArray(json.data) ? json.data : [];
-
-        const posts: FacebookPostItem[] = rawPosts
-          .filter((item) => Boolean(item.id && item.permalink_url))
-          .map((item) => {
-            const permalinkUrl = String(item.permalink_url);
-            const message = String(item.message ?? item.story ?? '').trim();
-            const story = String(item.story ?? '').trim();
-            const firstAttachment = item.attachments?.data?.[0];
-            const image =
-              item.full_picture ||
-              firstAttachment?.media?.image?.src ||
-              null;
-            const createdTime = String(item.created_time ?? new Date().toISOString());
-
-            return {
-              id: String(item.id),
-              title: extractPostTitle(message, firstAttachment?.title || story),
-              message: message || story || 'View the latest post directly on Facebook.',
-              createdTime,
-              formattedDate: formatFacebookDate(createdTime),
-              permalinkUrl,
-              embedUrl: buildFacebookPostEmbedUrl(permalinkUrl, 500),
-              image,
-              images: image ? [image] : [],
-              videoUrl: null,
-              authorName: 'Jobayer Hossen',
-              authorAvatar: null,
-              mediaType: image ? 'photo' : 'status',
-            };
-          });
-
-        const payload: FacebookFeedResponse = {
-          mode: 'graph_api',
-          pageUrl,
-          posts,
-          syncedAt: new Date().toISOString(),
-        };
-
-        cachedFeed = { expiresAt: Date.now() + CACHE_TTL_MS, payload };
-        return payload;
-      }
-    } catch {
-      // Fall through to SociableKIT / RSS if Graph API fails
+  for (const url of candidateUrls) {
+    const result = await tryFetchSociableKitUrl(url, forceRefresh, fetchImpl);
+    if ('payload' in result) {
+      cachedFeed = {
+        widgetId,
+        expiresAt: Date.now() + CACHE_TTL_MS,
+        payload: result.payload,
+      };
+      writeStoredFeed(widgetId, result.payload);
+      return result.payload;
     }
+    lastError = result.error;
   }
 
-  // Option B: Live SociableKIT Facebook Page Posts Feed (default: widget 25732658)
-  if (widgetId) {
-    try {
-      const skUrl = `https://data.accentapi.com/feed/${encodeURIComponent(widgetId)}.json`;
-      const response = await fetch(skUrl, {
-        headers: { Accept: 'application/json' },
-      });
-
-      if (response.ok) {
-        const rawJson = (await response.json()) as RawSociableKitPayload;
-        const resolvedPageUrl = rawJson.bio?.link?.trim() || pageUrl;
-        const posts = parseSociableKitFeed(rawJson, resolvedPageUrl);
-
-        const payload: FacebookFeedResponse = {
-          mode: 'sociablekit',
-          pageUrl: resolvedPageUrl,
-          posts,
-          syncedAt: new Date().toISOString(),
-        };
-
-        cachedFeed = { expiresAt: Date.now() + CACHE_TTL_MS, payload };
-        return payload;
-      }
-    } catch {
-      // Fall through to RSS if SociableKIT is temporarily unreachable
-    }
-  }
-
-  // Option C: Auto-updating RSS / Atom / JSON Feed
-  if (rssUrl) {
-    try {
-      const response = await fetch(rssUrl, {
-        headers: {
-          Accept: 'application/rss+xml, application/atom+xml, application/json, text/xml, */*',
-        },
-      });
-
-      if (response.ok) {
-        const rawBody = await response.text();
-        const posts = parseFacebookRssFeed(rawBody, pageUrl);
-
-        const payload: FacebookFeedResponse = {
-          mode: 'rss_feed',
-          pageUrl,
-          posts,
-          syncedAt: new Date().toISOString(),
-        };
-
-        cachedFeed = { expiresAt: Date.now() + CACHE_TTL_MS, payload };
-        return payload;
-      }
-    } catch {
-      // Fall through cleanly
-    }
+  const stored = readStoredFeed(widgetId);
+  if (stored) {
+    return stored;
   }
 
   return {
     mode: 'unconfigured',
-    pageUrl,
+    pageUrl: DEFAULT_FACEBOOK_PAGE_URL,
     posts: [],
     syncedAt: new Date().toISOString(),
+    error: lastError,
   };
 }
